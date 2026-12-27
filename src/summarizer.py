@@ -2,6 +2,7 @@
 
 import os
 import re
+import time
 
 from google import genai
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -12,10 +13,40 @@ from src.prompts import FINAL_PROMPT, MAP_PROMPT
 from src.schemas import VideoSummary
 
 CHUNK_SIZE = 12_000
+INTERACTION_TIMEOUT_SECONDS = 180
+INTERACTION_POLL_SECONDS = 3
 
 
 class SegmentNotes(BaseModel):
     notes: str = Field(description="Faithful compact notes for this transcript segment.")
+
+
+def _run_video_interaction(client, model_name: str, prompt: str, video_url: str) -> str:
+    """Run Gemini video analysis as a background task with a bounded wait."""
+    interaction = client.interactions.create(
+        model=model_name,
+        input=[
+            {"type": "text", "text": prompt},
+            {"type": "video", "uri": video_url, "processing": "auto"},
+        ],
+        background=True,
+    )
+
+    deadline = time.monotonic() + INTERACTION_TIMEOUT_SECONDS
+    while interaction.status in {"queued", "in_progress"}:
+        if time.monotonic() >= deadline:
+            raise TimeoutError(
+                "Gemini is still processing this video. Try again later or use a video with captions."
+            )
+        time.sleep(INTERACTION_POLL_SECONDS)
+        interaction = client.interactions.get(id=interaction.id)
+
+    if interaction.status != "completed":
+        details = getattr(interaction, "error", None)
+        message = str(details) if details else f"Gemini interaction ended with status '{interaction.status}'."
+        raise RuntimeError(message)
+
+    return (interaction.output_text or "").strip()
 
 
 def split_transcript(text: str, max_chars: int = CHUNK_SIZE) -> list[str]:
@@ -92,14 +123,7 @@ Use only information from the video. Write every field in {output_language}.
 """
     client = genai.Client(api_key=key)
     try:
-        interaction = client.interactions.create(
-            model=model_name,
-            input=[
-                {"type": "text", "text": prompt},
-                {"type": "video", "uri": video_url, "processing": "auto"},
-            ],
-        )
-        raw_result = (interaction.output_text or "").strip()
+        raw_result = _run_video_interaction(client, model_name, prompt, video_url)
     finally:
         client.close()
 
@@ -141,14 +165,7 @@ Current question: {question}
 """
     client = genai.Client(api_key=key)
     try:
-        interaction = client.interactions.create(
-            model=model_name,
-            input=[
-                {"type": "text", "text": prompt},
-                {"type": "video", "uri": video_url, "processing": "auto"},
-            ],
-        )
-        answer = (interaction.output_text or "").strip()
+        answer = _run_video_interaction(client, model_name, prompt, video_url)
     finally:
         client.close()
     if not answer:

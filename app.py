@@ -1,12 +1,21 @@
 """Streamlit interface for the YouTube AI Summarizer."""
 
 from dotenv import load_dotenv
+import os
 import streamlit as st
 
-from src.summarizer import answer_question, summarize_transcript
+from src.summarizer import answer_question, summarize_transcript, summarize_video_url
 from src.transcript import TranscriptError, extract_video_id, get_transcript
 
 load_dotenv()
+try:
+    cloud_secrets = st.secrets
+    for secret_name in ("GOOGLE_API_KEY", "GEMINI_MODEL"):
+        secret_value = cloud_secrets.get(secret_name)
+        if secret_value and not os.getenv(secret_name):
+            os.environ[secret_name] = str(secret_value)
+except st.errors.StreamlitSecretNotFoundError:
+    pass
 
 st.set_page_config(page_title="YouTube AI Summarizer", page_icon="▶️", layout="centered")
 st.title("YouTube AI Summarizer")
@@ -84,15 +93,24 @@ if submitted:
         if not summary_language.strip():
             raise ValueError("Enter the language you want the summary written in.")
         video_id = extract_video_id(url)
+        video_url = f"https://www.youtube.com/watch?v={video_id}"
         with st.spinner("Retrieving transcript…"):
             preferred_languages = LANGUAGE_CODES.get(summary_language, ("en",))
-            transcript = get_transcript(video_id, languages=preferred_languages)
-        st.success(f"Transcript retrieved ({len(transcript):,} characters).")
-        with st.spinner("Asking Gemini to summarize…"):
-            summary = summarize_transcript(transcript, output_language=summary_language)
+            try:
+                transcript = get_transcript(video_id, languages=preferred_languages)
+            except TranscriptError:
+                transcript = None
+        if transcript:
+            st.success(f"Transcript retrieved ({len(transcript):,} characters).")
+            with st.spinner("Asking Gemini to summarize…"):
+                summary = summarize_transcript(transcript, output_language=summary_language)
+        else:
+            st.info("Captions could not be fetched here. Gemini will summarize the public video directly.")
+            with st.spinner("Asking Gemini to inspect the video…"):
+                summary = summarize_video_url(video_url, output_language=summary_language)
         st.session_state.video_summary_result = {
             "video_id": video_id,
-            "video_url": f"https://www.youtube.com/watch?v={video_id}",
+            "video_url": video_url,
             "summary": summary.model_dump(),
             "language": summary_language,
         }

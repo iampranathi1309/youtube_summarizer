@@ -1,6 +1,7 @@
 """Gemini map-reduce summarization with structured Pydantic output."""
 
 import os
+import re
 
 from google import genai
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -70,6 +71,40 @@ def summarize_transcript(
         notes = reduced_notes
     final_chain = ChatPromptTemplate.from_template(FINAL_PROMPT) | llm.with_structured_output(VideoSummary)
     return final_chain.invoke({"notes": notes, "output_language": output_language})
+
+
+def summarize_video_url(
+    video_url: str,
+    output_language: str = "English",
+    api_key: str | None = None,
+) -> VideoSummary:
+    """Summarize a public YouTube video directly when captions are unavailable."""
+    key = api_key or os.getenv("GOOGLE_API_KEY")
+    if not key:
+        raise ValueError("GOOGLE_API_KEY is missing. Add it to your app secrets and restart the app.")
+    if not video_url.strip():
+        raise ValueError("A YouTube video URL is required.")
+
+    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    prompt = f"""Summarize the attached public YouTube video using its spoken content and visible details.
+Return only a JSON object with string fields concise_summary and detailed_summary, and a key_takeaways array of 4 to 8 short strings.
+Use only information from the video. Write every field in {output_language}.
+"""
+    client = genai.Client(api_key=key)
+    try:
+        interaction = client.interactions.create(
+            model=model_name,
+            input=[
+                {"type": "text", "text": prompt},
+                {"type": "video", "uri": video_url, "processing": "auto"},
+            ],
+        )
+        raw_result = (interaction.output_text or "").strip()
+    finally:
+        client.close()
+
+    raw_result = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_result, flags=re.IGNORECASE).strip()
+    return VideoSummary.model_validate_json(raw_result)
 
 
 def answer_question(

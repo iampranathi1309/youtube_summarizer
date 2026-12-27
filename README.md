@@ -41,3 +41,18 @@ Long transcripts are split at word boundaries. Each part is summarized, then the
 - `app.py` provides the Streamlit interface, transcript chat, and Markdown download.
 
 YouTube's unofficial transcript endpoint can block requests or have no captions for a video. A transcript being available in YouTube's player does not guarantee this library can retrieve it from every network.
+
+## Deploy to Streamlit Community Cloud
+
+1. Push this repository to GitHub. Keep `.env` out of Git; it is ignored.
+2. Create an app at [share.streamlit.io](https://share.streamlit.io/), select this repository, branch `main`, and entrypoint `app.py`.
+3. In deployment **Advanced settings → Secrets**, add:
+
+   ```toml
+   GOOGLE_API_KEY = "your_key_here"
+   GEMINI_MODEL = "gemini-3.5-flash-lite"
+   ```
+
+4. Choose Python 3.11, matching the local environment, then deploy.
+
+The app reads the key from Streamlit secrets in the cloud and from `.env` locally. If the cloud host cannot retrieve captions, it tries Gemini's direct video input for the summary. Direct Gemini video analysis requires the YouTube video to be public.

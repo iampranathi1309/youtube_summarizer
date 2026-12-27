@@ -1,0 +1,43 @@
+# YouTube AI Summarizer
+
+A small Streamlit app that retrieves available captions for a YouTube video and uses Google Gemini through LangChain to create a concise summary, detailed summary, and key takeaways in the language you choose.
+
+## Setup
+
+Python 3.11 or newer is recommended.
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+Create a Google AI Studio API key and put it in the root `.env` file:
+
+```dotenv
+GOOGLE_API_KEY=your_key_here
+# Optional; defaults to gemini-3.5-flash-lite
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Keep `.env` private. It is listed in `.gitignore`; do not paste the key into source code or commit it.
+
+## Run
+
+```powershell
+streamlit run app.py
+```
+
+Paste a public YouTube URL and choose a summary language. The selector includes common languages and an option to enter another language by name. The app prefers captions in the selected language and falls back to any available captions; Gemini writes the summary in the selected output language. For chat, the app passes the public YouTube URL to Gemini video understanding so video questions can use both speech and visuals, not just captions. Unrelated questions are answered using general knowledge. For video questions, the chatbot should not guess details it cannot verify in the video.
+
+Long transcripts are split at word boundaries. Each part is summarized, then the notes are combined into a Pydantic-validated result. No transcript text is deliberately discarded.
+
+## Project files
+
+- `src/transcript.py` validates common YouTube URL forms and fetches captions.
+- `src/prompts.py` holds the map and final summary instructions.
+- `src/schemas.py` defines the Pydantic result shape.
+- `src/summarizer.py` runs Gemini through LangChain and handles transcript chunks.
+- `app.py` provides the Streamlit interface, transcript chat, and Markdown download.
+
+YouTube's unofficial transcript endpoint can block requests or have no captions for a video. A transcript being available in YouTube's player does not guarantee this library can retrieve it from every network.

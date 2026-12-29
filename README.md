@@ -42,6 +42,15 @@ Long transcripts are split at word boundaries. Each part is summarized, then the
 
 YouTube's unofficial transcript endpoint can block requests or have no captions for a video. A transcript being available in YouTube's player does not guarantee this library can retrieve it from every network.
 
+## Deploy to Render
+
+1. Push this repository to GitHub. Keep `.env` out of Git; it is ignored.
+2. In the [Render Dashboard](https://dashboard.render.com/), choose **New** → **Blueprint** and connect this repository. Render reads `render.yaml` and creates the web service.
+3. Set `GOOGLE_API_KEY` when Render prompts for the secret environment variable. You can leave `GEMINI_MODEL` at its configured default or change it in the service's environment settings.
+4. Deploy. Render installs `requirements.txt` and starts Streamlit on the port supplied by Render.
+
+The service uses Render's free plan as configured in `render.yaml`; you can change `plan` there if you want a paid instance. Free services may spin down after inactivity, so the first visit after a quiet period can take longer.
+
 ## Deploy to Streamlit Community Cloud
 
 1. Push this repository to GitHub. Keep `.env` out of Git; it is ignored.
